@@ -4,7 +4,7 @@ import time
 import pytest
 
 from core import (
-    CallEvent, CallFlowEngine, CallStatus, CallTag, EngineConfig, Employee, EmployeeStatus as S,
+    CallEvent, CallCenterEngine, CallStatus, CallTag, EngineConfig, Employee, EmployeeStatus as S,
     EventType, IncomingCall, ReleasePolicy,
 )
 from tests.conftest import T0, sec

@@ -84,7 +84,7 @@ class RuntimeConfig:
     @classmethod
     def load(cls, path: Path = SETTINGS_PATH) -> "RuntimeConfig":
         try:
-            raw =  json.load(Path(path).read_text(encoding="utf-8"))
+            raw =  json.loads(Path(path).read_text(encoding="utf-8"))
         except FileNotFoundError:
             return cls()
         except (OSError, ValueError) as exc:
