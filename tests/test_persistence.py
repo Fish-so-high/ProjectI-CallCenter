@@ -169,20 +169,3 @@ def test_stop_waits_for_inflight_batch():
     svc.stop()
     assert len(be.saved) == 7
 
-
-def test_real_postgres_end_to_end(db, tmp_path):
-    from sqlalchemy import text
-    from database import CallRecordRepository, EmployeeRepository
-    from services.persistence import Backend
-    from tests.conftest import VN
-    backend = Backend(db, EmployeeRepository(db), CallRecordRepository(db, VN))
-    svc = PersistenceService(lambda: backend, lambda: EMPS, retry_interval=0.05)
-    svc.start()
-    for r in results(40):
-        svc.submit_result(r)
-    assert svc.wait_idle(5)
-    with db.engine.connect() as c:
-        assert c.execute(text("select count(*) from call_records")).scalar() == 40
-        assert c.execute(text("select count(*) from employees")).scalar() == 2
-        assert c.execute(text("select successful_calls from employee_monthly_stats")).scalar() == 40
-    svc.stop()

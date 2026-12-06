@@ -207,7 +207,7 @@ class MonthlyStatsRepository:
     
     def list_month(self, ym: str) -> List[MonthlyStat]:
         def op(s: Session) -> List[MonthlyStat]:
-            rows = s.scalar(select(EmployeeMonthlyStatModel)
+            rows = s.scalars(select(EmployeeMonthlyStatModel)
                             .where(EmployeeMonthlyStatModel.year_month == ym)
                             .order_by(EmployeeMonthlyStatModel.employee_id)
             )

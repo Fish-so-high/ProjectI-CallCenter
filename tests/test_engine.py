@@ -151,7 +151,7 @@ def test_offline_employee_is_removed_and_inactive(make_engine, make_call):
 
 
 def test_initial_non_available_employees_not_in_queue():
-    eng = CallFlowEngine([Employee("A", "a"), Employee("B", "b", S.BREAK), Employee("C", "c", S.OFFLINE)])
+    eng = CallCenterEngine([Employee("A", "a"), Employee("B", "b", S.BREAK), Employee("C", "c", S.OFFLINE)])
     assert list(eng.queues.service) == ["A"]
 
 

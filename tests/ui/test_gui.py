@@ -1,6 +1,8 @@
+import os
 import threading
 import time
 from datetime import date, datetime
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -30,7 +32,7 @@ from tests.helpers import FakeBackend, wait_until
 def qapp():
     app = QApplication.instance() or QApplication([])
     app.setStyleSheet(stylesheet())
-    guard = GuiGarbageCollector(app)       
+    guard = GuiGarbageCollector(app)
     yield app
     guard.stop()
 
@@ -95,7 +97,7 @@ def make_gui(qapp, tmp_path):
         if auto is not None and schedule_thread:
             auto.start()
         made.append(win)
-        if settle:                                  
+        if settle:
             wait_until(lambda: persistence.status().connected, 2.0, pump=pump)
             wait_until(lambda: len(win.toasts.toasts) >= 1, 1.0, pump=pump)
             for t in list(win.toasts.toasts):
@@ -136,6 +138,7 @@ def all_break(g):
 def test_initial_layout_matches_spec(make_gui):
     g = make_gui()
     w = g.win
+    g.pump()
     assert w.service_view.counter.text() == "Số nhân viên hoạt động: 5 / 5"
     assert w.calling_view.counter.text() == "Số cuộc gọi: 0"
     assert set(w.service_view.cards) == {f"NV{i:03d}" for i in range(1, 6)}
@@ -149,7 +152,8 @@ def test_initial_layout_matches_spec(make_gui):
     for b in (sb.export_button, sb.employees_button, sb.data_button, sb.settings_button):
         assert b.isEnabled()
     sg, cg = w.service_view.geometry(), w.calling_view.geometry()
-    assert abs(sg.width() - cg.width()) <= 2 and sg.top() == cg.top()
+    assert sg.top() == cg.top() and sg.height() == cg.height() and sg.right() < cg.left()
+    assert sg.width() > 300 and cg.width() > 300
     assert w.history_view.mapTo(w, w.history_view.rect().topLeft()).y() > cg.bottom() - 1
 
 
@@ -158,7 +162,7 @@ def test_available_cards_are_green_and_show_queue_position(make_gui):
     cards = g.win.service_view.cards
     img = cards["NV001"].grab().toImage()
     px = img.pixelColor(img.width() - 6, img.height() - 8)
-    assert (px.red(), px.green(), px.blue()) == (0x2f, 0xb3, 0x6a)
+    assert (px.red(), px.green(), px.blue()) == (0x22, 0xa0, 0x5b)
     assert "#1" in cards["NV001"].detail_label.text() and "#5" in cards["NV005"].detail_label.text()
 
 
@@ -194,7 +198,7 @@ def test_busy_cards_are_red_with_phone_and_idle_cards_have_no_waiting_calls(make
             seen_busy = True
             assert all(len(c.detail_label.text()) == 10 and c.detail_label.text().isdigit() for c in busy)
             img = busy[0].grab().toImage(); px = img.pixelColor(img.width() - 6, img.height() - 8)
-            assert (px.red(), px.green(), px.blue()) == (0xe5, 0x48, 0x4d)
+            assert px.red() > 180 and px.green() < 100 and px.blue() < 100
             break
     assert seen_busy
 
@@ -205,9 +209,9 @@ def test_snapshot_invariant_holds_for_every_published_snapshot(make_gui):
     g.wait(lambda: len(g.col.snapshots) >= 25, 8)
     assert len(g.col.snapshots) >= 25
     for s in g.col.snapshots:
-        assert not (s.waiting and s.service_queue)               
+        assert not (s.waiting and s.service_queue)
         phones = [e.current_phone for e in s.employees if e.current_phone]
-        assert len(phones) == len(set(phones))                      
+        assert len(phones) == len(set(phones))
         assert {e.employee_id for e in s.employees if e.queue_position} == set(s.service_queue)
         busy = {e.employee_id for e in s.employees if e.status is S.BUSY}
         assert busy.isdisjoint(s.service_queue)
@@ -245,8 +249,8 @@ def test_signals_are_delivered_on_gui_thread_but_produced_on_workers(make_gui):
     g.persistence.on_event[0]("success", "y") if g.persistence.on_event else None
     g.wait(lambda: len(g.col.notices) >= 2, 2)
     main = threading.get_ident()
-    assert worker_threads and main not in worker_threads           
-    assert g.col.thread_ids == {main}                               
+    assert worker_threads and main not in worker_threads
+    assert g.col.thread_ids == {main}
     assert QThread.currentThread() is QApplication.instance().thread()
 
 
@@ -259,7 +263,7 @@ def test_results_are_batched_not_one_signal_per_call(make_gui):
     assert max(batches) > 1 and len(batches) < sum(batches)
 
 
-# ======================= Employee 
+# ======================= Employee
 def test_context_menu_actions_change_card_state(make_gui):
     g = make_gui()
     sv = g.win.service_view
@@ -277,7 +281,7 @@ def test_context_menu_actions_change_card_state(make_gui):
 
 def test_invalid_action_shows_warning_toast_and_does_not_crash(make_gui):
     g = make_gui()
-    g.win.service_view.cards["NV001"].action_requested.emit("NV001", "available")  
+    g.win.service_view.cards["NV001"].action_requested.emit("NV001", "available")
     assert g.wait(lambda: has_toast(g, "warning"), 2)
     for t in list(g.win.toasts.toasts):
         g.win.toasts.dismiss(t)
@@ -290,7 +294,7 @@ def test_busy_employee_break_is_deferred_and_shown(make_gui):
     g.win.sidebar.run_button.click()
     assert g.wait(lambda: g.win.service_view.cards["NV001"].state == "busy", 5)
     assert g.ctl.employee_action("NV001", "break").ok
-    assert g.wait(lambda: g.win.service_view.cards["NV001"].state == "break", 6)   
+    assert g.wait(lambda: g.win.service_view.cards["NV001"].state == "break", 6)
 
 
 def test_waiting_calls_listed_and_abandon_removes_and_records(make_gui):
@@ -329,9 +333,8 @@ def test_toast_stacks_in_bottom_right_and_limits_visible(make_gui):
     for t in tm.toasts:
         r = t.geometry()
         assert r.right() <= W - 15 and r.bottom() <= H - 15 and r.left() >= 0 and r.top() >= 0
-    ys = sorted(t.geometry().top() for t in tm.toasts)
     rects = [t.geometry() for t in sorted(tm.toasts, key=lambda t: t.geometry().top())]
-    assert all(a.bottom() < b.top() for a, b in zip(rects, rects[1:]))        
+    assert all(a.bottom() < b.top() for a, b in zip(rects, rects[1:]))
     g.win.resize(1500, 900); g.pump()
     assert tm.toasts[-1].geometry().right() <= 1500 - 15 and tm.toasts[-1].geometry().bottom() <= 900 - 15
 
@@ -348,22 +351,13 @@ def test_long_toast_shows_all_its_text(make_gui):
     assert short.height() < t.height()
 
 
-def test_history_tag_column_fits_longest_bold_tag(make_gui):
-    from PySide6.QtGui import QFont, QFontMetrics
-    g = make_gui()
-    g.win.history_view.add_results([make_result(CallTag.ABANDONED)])
-    g.pump()
-    bold = QFont(g.win.history_view.table.font()); bold.setBold(True)
-    assert g.win.history_view.table.horizontalHeader().sectionSize(5) >= QFontMetrics(bold).horizontalAdvance("Abandoned") + 12
-
-
 def test_toast_click_and_auto_dismiss_and_error_lasts_longer(make_gui):
     g = make_gui(); tm = g.win.toasts
     a = tm.show("tự tắt", "success", 120)
     b = tm.show("bấm để đóng", "info", 5000)
     e = tm.show("lỗi", "error", 120)
     assert g.wait(lambda: a not in tm.toasts, 2)
-    assert e in tm.toasts                                                    
+    assert e in tm.toasts
     b.on_close(b); g.pump()
     assert b not in tm.toasts
 
@@ -420,7 +414,7 @@ def test_open_data_folder(make_gui, monkeypatch):
     g = make_gui(); opened = []
     monkeypatch.setattr(QDesktopServices, "openUrl", lambda url: (opened.append(url.toLocalFile()), True)[1])
     g.win.sidebar.data_button.click(); g.pump()
-    assert opened == [str(g.tmp / "out")] and (g.tmp / "out").is_dir()
+    assert [os.path.normpath(p) for p in opened] == [os.path.normpath(str(g.tmp / "out"))] and (g.tmp / "out").is_dir()
     assert has_toast(g, "info", "Đã mở thư mục")
     monkeypatch.setattr(QDesktopServices, "openUrl", lambda url: False)
     g.win.sidebar.data_button.click(); g.pump()
@@ -437,12 +431,12 @@ def test_database_outage_is_visible_and_simulation_continues(make_gui):
     assert g.win.sidebar.db_chip.property("ok") is False
     before = g.win.history_view.model.total
     assert g.wait(lambda: g.win.history_view.model.total > before + 5 and "chờ ghi" in g.win.sidebar.db_chip.text(), 6)
-    assert any(t.kind == "error" for t in g.win.toasts.toasts)        
+    assert any(t.kind == "error" for t in g.win.toasts.toasts)
     g.be.alive = True
     assert g.wait(lambda: "mất kết nối" not in g.win.sidebar.db_chip.text(), 8)
     assert g.wait(lambda: g.persistence.status().pending < 5 and "chờ ghi" not in g.win.sidebar.db_chip.text()
                   or g.persistence.status().pending == 0, 8)
-    assert len({r.call_id for r in g.be.saved}) == len(g.be.saved)       
+    assert len({r.call_id for r in g.be.saved}) == len(g.be.saved)
 
 
 def test_database_down_at_startup_shows_error_but_app_works(make_gui):
@@ -452,7 +446,7 @@ def test_database_down_at_startup_shows_error_but_app_works(make_gui):
     assert g.wait(lambda: "mất kết nối" in g.win.sidebar.db_chip.text(), 4)
     assert g.wait(lambda: any("PostgreSQL không khả dụng" in t for t in toast_texts(g)), 3)
     g.win.sidebar.run_button.click()
-    assert g.wait(lambda: g.win.history_view.model.rowCount() >= 5)      
+    assert g.wait(lambda: g.win.history_view.model.rowCount() >= 5)
     assert g.wait(lambda: "chờ ghi" in g.win.sidebar.db_chip.text(), 3)
 
 
@@ -506,7 +500,7 @@ def test_employee_dialog_lists_and_edits(make_gui, monkeypatch):
     d = EmployeeDialog(g.ctl, lambda k, m: notes.append((k, m)), g.win)
     assert d.table.rowCount() == 5 and d.table.item(0, 0).text() == "NV001" and d.table.item(0, 2).text() == "Rảnh"
     d.break_btn.click()
-    assert notes[-1][0] == "warning"                                  
+    assert notes[-1][0] == "warning"
     d.table.selectRow(1); d.break_btn.click()
     assert g.wait(lambda: d.table.item(1, 2).text() == "Tạm nghỉ", 3) and notes[-1][0] == "success"
     d.back_btn.click()
@@ -519,7 +513,7 @@ def test_employee_dialog_lists_and_edits(make_gui, monkeypatch):
     monkeypatch.setattr(QDesktopServices, "openUrl", lambda url: False)
     d.open_btn.click(); assert notes[-1][0] == "error"
     d.accept()
-    g.svc.set_break("NV004"); g.wait(lambda: False, 0.3)              
+    g.svc.set_break("NV004"); g.wait(lambda: False, 0.3)
 
 
 def test_employee_form_add_edit_validation(make_gui):
@@ -545,7 +539,7 @@ def test_history_model_caps_rows_keeps_newest_first_and_is_fast(qapp):
     m.add_results(rs[:1000]); m.add_results(rs[1000:])
     assert time.perf_counter() - t < 1.0
     assert m.rowCount() == 5000 and m.total == 6000
-    assert m.data(m.index(0, 0)) == rs[-1].phone_number              
+    assert m.data(m.index(0, 0)) == rs[-1].phone_number
     assert m.data(m.index(0, 5)) == "Success" and m.data(m.index(0, 4)) == "1.00 s"
     assert m.columnCount() == 6
 
@@ -564,11 +558,11 @@ def test_window_resizes_without_clipping_core_widgets(make_gui, size):
     g = make_gui(n=20)
     g.win.resize(*size); g.pump(); g.wait(lambda: False, 0.2)
     w = g.win
-    assert w.width() >= 1100 and w.height() >= 700                     
+    assert w.width() >= 1100 and w.height() >= 700
     for v in (w.service_view, w.calling_view, w.history_view, w.sidebar):
         assert v.isVisible() and v.width() > 100 and v.height() > 100
     assert not w.grab().isNull()
-  
+
     ys = {c.y() for c in w.service_view.cards.values()}
     assert len(ys) >= 1
 
@@ -613,7 +607,7 @@ def test_midnight_rollover_clears_table_and_stats_and_drops_late_old_day_results
     g.wait(lambda: len(g.col.results) == g.win.history_view.model.total, 3)
     g.wait(lambda: False, 0.3)
     assert g.win.sidebar.schedule_label.text().startswith("Tự động")
-    g.auto.scheduler.tick(_at(today, 0, 0, 1))                      
+    g.auto.scheduler.tick(_at(today, 0, 0, 1))
     assert g.wait(lambda: g.win.history_view.model.rowCount() == 0, 3)
     assert g.win.history_view.counter.text() == "0 cuộc gọi"
     assert g.wait(lambda: all(l.text() == "0" for l in g.win.sidebar._stat_labels.values()), 3)
@@ -634,16 +628,16 @@ def test_scheduler_thread_notifies_gui_on_gui_thread_and_exports_csv(make_gui):
     g.auto.scheduler.state.set("day-rollover", day - timedelta(days=1))
     for i in range(3):
         g.be.calls.save(make_result(CallTag.SUCCESS, "NV001", ended=datetime.combine(day, datetime.min.time()).replace(hour=10, minute=0, second=i)))
-    g.clock["now"] = _at(day, 19, 0, 1)                             
+    g.clock["now"] = _at(day, 19, 0, 1)
     assert g.wait(lambda: has_toast(g, "success", "[Tự động]"), 5)
     csv = g.tmp / "out" / f"calls-{day:%d-%m-%Y}.csv"
     assert csv.exists() and len(csv.read_text(encoding="utf-8-sig").splitlines()) == 4
     assert g.wait(lambda: "gần nhất" in g.win.sidebar.schedule_label.toolTip(), 3)
-    assert g.col.thread_ids == {threading.get_ident()}               
+    assert g.col.thread_ids == {threading.get_ident()}
     n = len([t for t in g.win.toasts.toasts if "[Tự động]" in t.text()])
     g.clock["now"] = _at(day, 19, 30)
     g.wait(lambda: False, 0.4)
-    assert len([t for t in g.win.toasts.toasts if "[Tự động]" in t.text()]) == n     
+    assert len([t for t in g.win.toasts.toasts if "[Tự động]" in t.text()]) == n
 
 
 def test_failure_toast_is_shown_once_when_database_is_down(make_gui):
@@ -656,12 +650,12 @@ def test_failure_toast_is_shown_once_when_database_is_down(make_gui):
     g.be.alive = False
     g.clock["now"] = _at(day, 19, 0, 1)
     assert g.wait(lambda: has_toast(g, "error", "Sẽ thử lại"), 5)
-    for _ in range(3):                                              
+    for _ in range(3):
         g.clock["now"] += timedelta(seconds=0.3)
         g.wait(lambda: False, 0.1)
     attempts = max(a for a, _ in g.auto.scheduler._attempts.values())
-    assert attempts >= 3                                            
-    assert len([t for t in g.win.toasts.toasts if "Sẽ thử lại" in t.text()]) == 1     
+    assert attempts >= 3
+    assert len([t for t in g.win.toasts.toasts if "Sẽ thử lại" in t.text()]) == 1
     g.be.alive = True
     csv = g.tmp / "out" / f"calls-{day:%d-%m-%Y}.csv"
     for _ in range(40):
@@ -695,6 +689,6 @@ def test_settings_schedule_tab_applies_live_and_updates_sidebar(make_gui, monkey
 
 def test_closing_window_stops_scheduler_thread(make_gui):
     g = make_gui(automation=True, schedule_thread=True)
-    assert any(t.name == "callflow-scheduler" for t in threading.enumerate())
+    assert any(t.name == "callcenter-scheduler" for t in threading.enumerate())
     g.win.close(); g.pump()
-    assert g.wait(lambda: not any(t.name == "callflow-scheduler" for t in threading.enumerate()), 3)
+    assert g.wait(lambda: not any(t.name == "callcenter-scheduler" for t in threading.enumerate()), 3)

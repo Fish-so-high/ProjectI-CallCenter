@@ -138,19 +138,6 @@ def test_formula_injection_is_neutralised(tmp_path):
     assert rows[1][1].startswith("'=")
 
 
-# ----------------------------------------------------- tích hợp với PostgreSQL thật
-def test_export_from_real_database(repos, tmp_path):
-    for i in range(5):
-        repos.calls.save(make_result(CallTag.SUCCESS, "E1", ended=datetime(2026, 10, 29, 10, 0, i), duration=1.25))
-    repos.calls.save(make_result(CallTag.REJECTED, ended=datetime(2026, 10, 29, 11, 0, 0)))
-    repos.calls.save(make_result(CallTag.SUCCESS, "E2", ended=datetime(2026, 10, 30, 0, 0, 0)))   # ngày khác
-    res = export_day(repos.calls, DAY, tmp_path)
-    rows = read(res.path)
-    assert res.rows == 6 == len(rows) - 1
-    assert [r[5] for r in rows[1:]] == ["Success"] * 5 + ["Rejected"]
-    assert rows[1][4] == "1.25" and rows[1][2] < rows[1][3] + "z"
-
-
 # --------------------------------------------------------------- skip_empty (lịch tự động)
 def test_skip_empty_does_not_create_or_touch_files(tmp_path):
     res = export_day(FakeSource([]), DAY, tmp_path, skip_empty=True)

@@ -250,5 +250,5 @@ def test_background_thread_runs_job_once_and_stops_cleanly():
     assert wait_until(lambda: len(job.calls) == 1)
     time.sleep(0.2); assert len(job.calls) == 1                # thread chạy liên tục nhưng không lặp
     names = {t.name for t in threading.enumerate()}
-    assert "callflow-scheduler" in names
-    sch.stop(); assert wait_until(lambda: "callflow-scheduler" not in {t.name for t in threading.enumerate()}, 2)
+    assert "callcenter-scheduler" in names
+    sch.stop(); assert wait_until(lambda: "callcenter-scheduler" not in {t.name for t in threading.enumerate()}, 2)

@@ -4,8 +4,8 @@ from __future__ import annotations
 import time
 from typing import Callable, List, Set
 
-from core.models import CallResult, Employee
-# from database import DatabaseUnavailableError, RepositoryError, StoredCall, UnknownEmployeeError
+from core.models import CallResult
+from database import DatabaseUnavailableError, RepositoryError, StoredCall, UnknownEmployeeError
 
 
 def wait_until(cond: Callable[[], bool], timeout: float = 5.0, interval: float = 0.01, pump=None) -> bool:
@@ -57,7 +57,7 @@ class FakeCalls:
             time.sleep(self.b.delay)
         results = list(results)
         snapshot_ids, snapshot_saved = set(self.b.ids), list(self.b.saved)
-        try:                                  # atomic như thật: lỗi thì không lưu gì
+        try:
             n = sum(1 for r in results if self._one(r))
         except Exception:
             self.b.ids, self.b.saved = snapshot_ids, snapshot_saved
@@ -75,8 +75,10 @@ class FakeCalls:
         self.b._check_alive()
         for r in list(self.b.saved):
             if r.ended_at.date() == day:
-                yield StoredCall(r.call_id, r.phone_number, r.employee_id, r.received_at, r.started_at,
-                                 r.ended_at, r.duration_seconds, r.tag, r.ended_at)
+                yield StoredCall(
+                    r.call_id, r.phone_number, r.employee_id, r.received_at, r.started_at,
+                    r.ended_at, r.duration_seconds, r.tag, r.ended_at,
+                )
 
 
 class FakeBackend:
@@ -88,13 +90,13 @@ class FakeBackend:
         self.known: Set[str] = set()
         self.poison: Set[str] = set()
         self.log: list = []
-        self.fail_next = 0          # số lần save_many tới sẽ ném DatabaseUnavailableError
+        self.fail_next = 0
         self.alive = True
         self.require_known = False
         self.employees = FakeEmployees(self)
         self.calls = FakeCalls(self)
         self.closed = False
-        self.delay = 0.0            # giả lập CSDL chậm (giây mỗi lần save_many)
+        self.delay = 0.0
 
     def _check_alive(self) -> None:
         if not self.alive:

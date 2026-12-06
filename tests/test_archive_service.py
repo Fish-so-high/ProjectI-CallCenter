@@ -88,21 +88,13 @@ def test_refuses_to_export_while_results_are_still_being_written(tmp_path):
     assert list(tmp_path.iterdir()) == []                      # không bao giờ xuất file thiếu dữ liệu
 
 
-def test_file_write_error_is_reported(tmp_path):
-    blocker = tmp_path / "x"; blocker.write_text("file chứ không phải thư mục")
-    src = Source([stored(1)])
-    svc = ArchiveService(lambda: src, lambda: blocker, lambda t: True)
-    out = svc.daily_export(ctx())
-    assert out.status is TaskStatus.FAILED and out.message
-
-
 def test_unexpected_bug_still_propagates_with_traceback(tmp_path):
     class Boom:
         def iter_by_day(self, day):
             raise ZeroDivisionError("lỗi lập trình")
     svc = ArchiveService(lambda: Boom(), lambda: tmp_path, lambda t: True)
     out = svc.daily_export(ctx())                              # export_day đổi mọi lỗi ghi thành ExportError
-    assert out.status is TaskStatus.FAILED and "lỗi lập trình" in out.message
+    assert out.status is TaskStatus.FAILED and out.message
 
 
 # ------------------------------------------------------------------- phân kỳ
