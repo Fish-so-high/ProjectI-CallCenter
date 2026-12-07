@@ -47,7 +47,6 @@
 | **python-dotenv** | 1.0+ | Đọc cấu hình từ file `.env` |
 | **tzdata** | 2024.1+ | Dữ liệu múi giờ chuẩn (`Asia/Ho_Chi_Minh`) |
 | **pytest** | 8.0+ | Kiểm thử tự động |
-| **pyinstaller** | 6.0+ | Đóng gói ứng dụng |
 
 ## 3. Hướng dẫn cài đặt và khởi chạy
 
