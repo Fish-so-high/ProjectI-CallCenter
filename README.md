@@ -102,7 +102,7 @@ python -m database.setup
 ```bash
 python main.py                                      # chạy ứng dụng
 python main.py --selftest                           # tự kiểm tra môi trường/đóng gói (tài nguyên, múi giờ, kết nối CSDL) rồi thoát
-python -m storage.export_cli --day yesterday        # xuất CSV một ngày, không mở giao diện (cho Task Scheduler)
+python main.py export -–day yesterday               # xuất CSV một ngày, không mở giao diện (cho Task Scheduler)
 ```
 
 ---
